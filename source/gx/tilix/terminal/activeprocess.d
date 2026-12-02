@@ -7,9 +7,9 @@ import std.algorithm;
 import std.array;
 import std.conv;
 import std.experimental.logger;
-import std.file;
-import std.path;
 import std.string;
+
+import gx.tilix.terminal.procinfo;
 
 
 /**
@@ -18,35 +18,30 @@ import std.string;
 class Process {
 
     pid_t pid;
-    string[] processStat;
+    ProcStat processStat;
     static Process[pid_t] processMap;
     static Process[][pid_t] sessionMap;
 
     this(pid_t p)
     {
         pid = p;
-        processStat = parseStatFile();
+        processStat = readStat();
     }
 
     @property string name() {
-        return processStat[0];
+        return processStat.name;
     }
 
     @property pid_t ppid() {
-        return to!pid_t(processStat[2]);
+        return processStat.ppid;
     }
 
-    string[] parseStatFile() {
-        try {
-            string data = to!string(cast(char[])read(format("/proc/%d/stat", pid)));
-            size_t rpar = data.lastIndexOf(")");
-            string name = data[data.indexOf("(") + 1..rpar];
-            string[] other  = data[rpar + 2..data.length].split;
-            return name ~ other;
-        } catch (FileException fe) {
-            warning(fe);
-            }
-        return "? 0 0 0 0 0 0".split;
+    ProcStat readStat() {
+        ProcStat stat;
+        if (!readProcStat(pid, stat)) {
+            stat.name = "?";
+        }
+        return stat;
     }
 
     /**
@@ -54,26 +49,23 @@ class Process {
     * process group id == terminal process group id.
     */
     bool isForeground() {
-        if (!Process.pidExists(pid)) {
+        if (!pidExists(pid)) {
             return false;
         }
         // Need updated version.
-        string[] tempStat = parseStatFile();
-        long pgrp = to!long(tempStat[3]);
-        long tty = to!long(tempStat[5]);
-        long tpgid = to!long(tempStat[6]);
-        return tty > 0 && pgrp == tpgid;
+        ProcStat current = readStat();
+        return current.tty > 0 && current.pgrp == current.tpgid;
     }
 
     bool hasTTY() {
-        return to!long(processStat[5]) > 0;
+        return processStat.tty > 0;
     }
 
     /**
     * Shell PID == session ID
     */
     pid_t sessionID() {
-        return to!pid_t(processStat[4]);
+        return processStat.session;
     }
 
     /**
@@ -93,14 +85,11 @@ class Process {
     * Get all running PIDs.
     */
     static pid_t[] pids() {
-        return std.file.dirEntries("/proc", SpanMode.shallow)
-            .filter!(a => std.path.baseName(a.name).isNumeric)
-            .map!(a => to!pid_t(std.path.baseName(a.name)))
-            .array;
+        return allPids();
     }
 
     static bool pidExists(pid_t p) {
-            return exists(format("/proc/%d", p));
+        return gx.tilix.terminal.procinfo.pidExists(p);
     }
 
     /**

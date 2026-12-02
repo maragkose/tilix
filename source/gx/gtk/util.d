@@ -48,7 +48,7 @@ import gtk.TreeViewColumn;
 import gtk.Widget;
 import gtk.Window;
 
-import gx.gtk.x11;
+version (linux) import gx.gtk.x11;
 
 /**
  * Parse filename and return FileIF object
@@ -105,7 +105,7 @@ void activateWindow(Window window) {
     } else {
         trace("Present Window for X11");
         window.present();
-        activateX11Window(window);
+        version (linux) activateX11Window(window);
     }
 }
 
@@ -114,17 +114,22 @@ void activateWindow(Window window) {
  * it just uses a simple environment variable check to detect it.
  */
 bool isWayland(Window window) {
-    if (window is null || window.getWindow() is null) {
-        return (environment.get("XDG_SESSION_TYPE","x11") == "wayland" && environment.get("GDK_BACKEND")!="x11");
+    version (OSX) {
+        // Quartz positions windows like X11 does
+        return false;
+    } else {
+        if (window is null || window.getWindow() is null) {
+            return (environment.get("XDG_SESSION_TYPE","x11") == "wayland" && environment.get("GDK_BACKEND")!="x11");
+        }
+
+        import gtkc.gdk: gdk_x11_window_get_type;
+        import gtkc.gobject: g_type_check_instance_is_a;
+
+        GType x11Type = gdk_x11_window_get_type();
+        GTypeInstance* instance = cast(GTypeInstance*)(window.getWindow().getObjectGStruct());
+
+        return g_type_check_instance_is_a(instance, x11Type) == 0;
     }
-
-    import gtkc.gdk: gdk_x11_window_get_type;
-    import gtkc.gobject: g_type_check_instance_is_a;
-
-    GType x11Type = gdk_x11_window_get_type();
-    GTypeInstance* instance = cast(GTypeInstance*)(window.getWindow().getObjectGStruct());
-
-    return g_type_check_instance_is_a(instance, x11Type) == 0;
 }
 
 /**

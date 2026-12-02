@@ -17,6 +17,8 @@ import std.process : environment;
 import std.regex;
 import std.string;
 
+import gx.tilix.terminal.procinfo : processArgv, processEnviron, processOpenFiles;
+
 /**
  * Programs that are safe to start again when a session is restored. Anything
  * else, e.g. a build or a one-off script, is deliberately not re-run.
@@ -47,13 +49,13 @@ immutable AiTool[] AI_TOOLS = [
  * or null if that program should not be restored.
  */
 string getRestoreCommand(pid_t pgid) {
-    string[] argv = readCmdline(pgid);
+    string[] argv = processArgv(pgid);
     if (argv.length == 0) return null;
     string program = baseName(argv[0]);
     foreach (tool; AI_TOOLS) {
         if (tool.programs.canFind(program)) {
             string command = tool.commands.length > 0 ? firstOnPath(tool.commands) : program;
-            return resumeCommand(command, tool.findSessionId(pgid, readFdTargets(pgid)));
+            return resumeCommand(command, tool.findSessionId(pgid, processOpenFiles(pgid)));
         }
     }
     return buildRestoreCommand(argv);
@@ -157,7 +159,7 @@ string findCopilotSessionId(pid_t pid, string[] fdTargets) {
  * The snap's config dir is under ~/snap/claude-code/common.
  */
 string findClaudeSessionId(pid_t pid, string[] fdTargets) {
-    string[string] env = readEnviron(pid);
+    string[string] env = processEnviron(pid);
     string[] configDirs;
     if ("CLAUDE_CONFIG_DIR" in env) configDirs ~= env["CLAUDE_CONFIG_DIR"];
     if ("HOME" in env) configDirs ~= buildPath(env["HOME"], ".claude");
@@ -196,43 +198,6 @@ string quoteArgument(string arg) {
     auto plain = ctRegex!(`^[A-Za-z0-9_@%+=:,./-]+$`);
     if (!matchFirst(arg, plain).empty) return arg;
     return "'" ~ arg.replace("'", `'\''`) ~ "'";
-}
-
-string[] readCmdline(pid_t pid) {
-    try {
-        string data = to!string(cast(char[]) read(format("/proc/%d/cmdline", pid)));
-        return data.split('\0').filter!(a => a.length > 0).array;
-    } catch (FileException) {
-        return [];
-    }
-}
-
-string[string] readEnviron(pid_t pid) {
-    string[string] result;
-    try {
-        foreach (entry; to!string(cast(char[]) read(format("/proc/%d/environ", pid))).split('\0')) {
-            auto eq = entry.indexOf('=');
-            if (eq > 0) result[entry[0..eq]] = entry[eq + 1..$];
-        }
-    } catch (FileException) {
-    }
-    return result;
-}
-
-string[] readFdTargets(pid_t pid) {
-    string[] result;
-    try {
-        foreach (entry; dirEntries(format("/proc/%d/fd", pid), SpanMode.shallow, false)) {
-            try {
-                result ~= readLink(entry.name);
-            } catch (FileException) {
-                // fd closed while iterating
-            }
-        }
-    } catch (FileException) {
-        return [];
-    }
-    return result;
 }
 
 unittest {

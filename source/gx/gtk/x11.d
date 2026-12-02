@@ -17,6 +17,8 @@
 
 module gx.gtk.x11;
 
+version (linux):
+
 import std.experimental.logger;
 import std.string;
 

@@ -58,6 +58,7 @@ tilix_sources = [
     'source/gx/tilix/terminal/layout.d',
     'source/gx/tilix/terminal/monitor.d',
     'source/gx/tilix/terminal/password.d',
+    'source/gx/tilix/terminal/procinfo.d',
     'source/gx/tilix/terminal/regex.d',
     'source/gx/tilix/terminal/restore.d',
     'source/gx/tilix/terminal/search.d',
@@ -99,7 +100,7 @@ sources_dir = include_directories('source/')
 # Dependencies
 gtkd_dep = dependency('gtkd-3', version: '>=3.10.0')
 vted_dep = dependency('vted-3', version: '>=3.10.0')
-xlib_dep = dependency('x11')
+xlib_dep = dependency('x11', required: host_machine.system() == 'linux')
 libsecret_dep = dependency('libsecret-1', required: false)
 
 subdir('po')

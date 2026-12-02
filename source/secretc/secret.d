@@ -30,7 +30,10 @@ import secretc.secrettypes;
 import gtkc.Loader;
 import gtkc.paths;
 
-enum LIBRARY_SECRET = "libsecret-1.so.0";
+version (OSX)
+	enum LIBRARY_SECRET = "libsecret-1.0.dylib";
+else
+	enum LIBRARY_SECRET = "libsecret-1.so.0";
 
 shared static this()
 {

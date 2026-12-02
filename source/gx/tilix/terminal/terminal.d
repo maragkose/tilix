@@ -151,6 +151,7 @@ import gx.tilix.terminal.search;
 import gx.tilix.terminal.util;
 import gx.tilix.terminal.monitor;
 import gx.tilix.terminal.activeprocess;
+import gx.tilix.terminal.procinfo : ProcStat, processCwd, readProcStat;
 
 /**
 * When dragging over VTE, specifies which quandrant new terminal
@@ -4006,20 +4007,14 @@ public:
             return false;
         }
 
-        import std.file: read, FileException;
-        try {
-            string data;
-            if (isFlatpak()) {
-                data = captureHostToolboxCommand("get-proc-stat", to!string(childPid), []);
-            } else {
-                data = to!string(cast(char[])read(format("/proc/%d/stat", childPid)));
-            }
-
-            size_t rpar = data.lastIndexOf(")");
-            name = data[data.indexOf("(") + 1..rpar];
-        } catch (FileException fe) {
-            name = _("Unknown");
-            warning(fe);
+        if (isFlatpak()) {
+            string data = captureHostToolboxCommand("get-proc-stat", to!string(childPid), []);
+            auto lpar = data.indexOf("(");
+            auto rpar = data.lastIndexOf(")");
+            name = (lpar >= 0 && rpar > lpar) ? data[lpar + 1..rpar] : _("Unknown");
+        } else {
+            ProcStat stat;
+            name = readProcStat(childPid, stat) ? stat.name : _("Unknown");
         }
         name = replace(name, "\0", " ");
 
@@ -4147,17 +4142,12 @@ public:
     }
 
     /**
-     * The shell's working directory read from /proc, for shells
+     * The shell's working directory as the OS reports it, for shells
      * that do not report it via the VTE integration script
      */
     @property string shellDirectory() {
-        import std.file: readLink, FileException;
         if (gpid <= 0 || isFlatpak()) return null;
-        try {
-            return readLink(format("/proc/%d/cwd", gpid));
-        } catch (FileException) {
-            return null;
-        }
+        return processCwd(gpid);
     }
 
     @property string defaultProfileUUID() {

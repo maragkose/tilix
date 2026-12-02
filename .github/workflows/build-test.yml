@@ -2,7 +2,7 @@ name: Build Test
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, 'macos-*' ]
   pull_request:
     branches: [ master ]
 
@@ -60,6 +60,30 @@ jobs:
     - name: Test
       run: podman run -t -e COMPILER_VENDOR=$CVENDOR -e CC=gcc -e CXX=g++ -v `pwd`:/build tilix
            ./.github/ci/run-tests.sh
+
+
+  build-macos:
+    name: macOS
+    runs-on: macos-latest
+    env:
+      # GtkD and the libsecret binding dlopen GTK by bare file name
+      DYLD_FALLBACK_LIBRARY_PATH: /opt/homebrew/lib:/usr/local/lib:/usr/lib
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Install System Dependencies
+      run: brew install gtk+3 vte3 libsecret librsvg adwaita-icon-theme
+
+    - name: Install D compiler
+      uses: dlang-community/setup-dlang@v2
+      with:
+        compiler: ldc-latest
+
+    - name: Build
+      run: dub build --compiler=$DC
+
+    - name: Test
+      run: dub test --compiler=$DC
 
 
   build-dub-ubuntu:
